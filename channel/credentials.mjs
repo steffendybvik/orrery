@@ -40,3 +40,15 @@ export function authHeaders(url, options) {
     const workspace = (options?.env ?? process.env).ORRERY_WORKSPACE?.trim()
     return {...key ? {Authorization: `Bearer ${key}`} : {}, ...workspace ? {'Orrery-Workspace': workspace} : {}}
 }
+
+/** The workspace `project` is in on the orrery at `url`, for a session opened by hand, which the launcher didn't tell
+ * (ORR-1444): undefined when it can't tell, so the session stays in the one orrery picks. */
+export async function workspaceOf(url, project, {headers = {}, fetch = globalThis.fetch} = {}) {
+    try {
+        const response = await fetch(`${url}/api/projects/${encodeURIComponent(project)}?notes=0&closed=0`, {headers, signal: AbortSignal.timeout(3000)})
+        const workspace = response.ok ? (await response.json())?.workspace : undefined
+        return typeof workspace === 'string' && workspace ? workspace : undefined
+    } catch {
+        return undefined
+    }
+}
