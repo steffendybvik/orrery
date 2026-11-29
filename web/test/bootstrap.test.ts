@@ -176,6 +176,18 @@ describe('the bootstrap', () => {
         expect(orreriesFor('launcher', {XDG_CONFIG_HOME: join(home, 'nowhere'), ORRERY_HOME: join(home, 'nowhere')} as NodeJS.ProcessEnv, home)).toEqual(['http://localhost:9000'])
     })
 
+    it('sends headers to the one orrery this machine has a key for, with no ORRERY_URL (ORR-1443)', async () => {
+        const {mkdirSync} = await import('node:fs')
+        const config = join(home, 'keyed')
+        mkdirSync(join(config, 'orrery'), {recursive: true})
+        const env = {XDG_CONFIG_HOME: config} as NodeJS.ProcessEnv
+        writeFileSync(join(config, 'orrery', 'keys.json'), JSON.stringify({'https://orrery.example.com/': 'orrery_agent_x'}))
+        expect(orreriesFor('headers', env, home)).toEqual(['https://orrery.example.com'])
+        expect(orreriesFor('channel', env, home)).toEqual(['http://localhost:9000'])
+        writeFileSync(join(config, 'orrery', 'keys.json'), JSON.stringify({'https://a.example.com': 'k', 'https://b.example.com': 'k'}))
+        expect(orreriesFor('headers', env, home)).toEqual(['http://localhost:9000'])
+    })
+
     const run = (args: string[], extra: Record<string, string>) => new Promise<{code: number, stdout: string, stderr: string}>(done => {
         execFile(process.execPath, [bootstrap, ...args], {env: {...process.env, HOME: home, ORRERY_HOME: join(home, '.orrery'), ...extra}}, (error, stdout, stderr) =>
             done({code: error ? Number(error.code) : 0, stdout, stderr}))

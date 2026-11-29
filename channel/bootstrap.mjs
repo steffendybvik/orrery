@@ -2,7 +2,8 @@
 // Runs orrery's channel, hook or launcher as the orrery itself serves them (ORR-435), so upgrading orrery upgrades every
 // repo the next time its session or launcher starts, with no checkout on the machine. One per machine, at
 // ~/.orrery/bootstrap.mjs, and the same across versions, as nothing updates it:
-//   node ~/.orrery/bootstrap.mjs channel|hook|launcher [the script's own flags]
+//   node ~/.orrery/bootstrap.mjs channel|hook|launcher|headers [the script's own flags]
+// `headers` prints one JSON object of the headers to send orrery, such as {"Orrery-Actor": …, "Authorization": "Bearer …"}.
 // It fetches only from this machine or over https, as whoever answers there runs code here, and never follows a
 // redirect. It checks the orrery against ORRERY_ID, and a file against the sha256 the orrery lists for it, so a copy cut
 // short never runs. Each copy stays in ~/.orrery/<orrery id>/, so one it can't fetch runs the last good one; with none it
@@ -67,7 +68,10 @@ function writeWhole(file, data) {
  * copy came from, else the first on its list. Pick-up and Connect a repo add to the list but never to `orreries`. */
 export function orreriesFor(role, env = process.env, home = homedir()) {
     if (env.ORRERY_URL) return [trim(env.ORRERY_URL)]
-    if (role !== 'launcher') return ['http://localhost:9000']
+    // A shell has no ORRERY_URL, only the channel's and hooks' entries do (ORR-1443): headers then goes to the one orrery
+    // this machine has a key for.
+    const keyed = role === 'headers' ? Object.keys(readJson(join(env.XDG_CONFIG_HOME || join(home, '.config'), 'orrery', 'keys.json')) ?? {}) : []
+    if (role !== 'launcher') return [keyed.length === 1 ? trim(keyed[0]) : 'http://localhost:9000']
     const strings = list => Array.isArray(list) ? list.filter(url => typeof url === 'string' && url).map(trim) : []
     const config = readJson(join(env.XDG_CONFIG_HOME || join(home, '.config'), 'orrery', 'launcher.json'))
     const copy = readJson(join(env.ORRERY_HOME ?? join(home, '.orrery'), 'launcher', 'current-launcher.json'))
@@ -164,13 +168,16 @@ async function main() {
     const copy = await resolve(role).catch(error => ({problem: error.message}))
     if (!copy.path) {
         if (role === 'hook') process.exit(0)
-        console.error(`[orrery bootstrap] nothing to run for the ${role}: ${copy.problem}`)
+        const unset = process.env.ORRERY_URL ? '' : ' (set ORRERY_URL to your orrery\'s address)'
+        console.error(`[orrery bootstrap] nothing to run for the ${role}: ${copy.problem}${unset}`)
         process.exit(1)
     }
     if (copy.problem && role !== 'hook') console.error(`[orrery bootstrap] running the last good copy (${copy.version}): ${copy.problem}`)
     process.env.ORRERY_BOOTSTRAP = fileURLToPath(import.meta.url)
     process.env.ORRERY_CODE = copy.code
     process.env.ORRERY_FROM = copy.from ?? ''
+    // The script reads ORRERY_URL, so it talks to the orrery its copy came from when none was set.
+    if (!process.env.ORRERY_URL && copy.from) process.env.ORRERY_URL = copy.from
     await import(pathToFileURL(copy.path).href)
 }
 
