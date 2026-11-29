@@ -289,7 +289,7 @@ board's export leaves epics out, as they're the server's: uploading one clears i
 - `epic`: an epic (see [Epics](#epics)), from any project, by its number, `EPC-1` or its full id; `null` takes it out. Moving the issue keeps it
 - `project` moves the issue with its sub-issues and comments; they get that project's ids, their old ones kept as aliases
 - `depends_on`: the issues it waits on, all of them, replacing the list (`[]` or `null` for none): an id in its project,
-  `project/ID` in another. An issue itself, one not there, more than 50, a parent and its own sub-issue, and a loop are
+  `project/ID` in another, or another project's id alone (`COR-53`), found by its key in the workspace (ORR-1446). An issue itself, one not there, more than 50, a parent and its own sub-issue, and a loop are
   a 400 (`ORR-3 already depends on ORR-1 (through ORR-2), so ORR-1 can't depend on it`). Read back with `blocked_by`
   (those not Done yet: while there are any it's blocked, and nothing hands it out) and `blocks` (what depends on it),
   each only when there are some. A session starting a blocked issue is a 409 naming its blockers, unless the owner

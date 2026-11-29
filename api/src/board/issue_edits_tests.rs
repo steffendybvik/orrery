@@ -34,3 +34,19 @@ fn finds_an_epics_number_as_number_of_does() {
         assert_eq!(epic_number(sent, uid), None, "{sent}");
     }
 }
+
+/// A bare id with another project's key depends on that project's issue (ORR-1446): `COR-53` from hub, as epics span
+/// projects. Its own key, or an id it has as an alias, stays here.
+#[tokio::test]
+async fn depends_on_takes_another_projects_issue_by_its_key() {
+    use crate::testing::TestApi;
+    let api = TestApi::new().await;
+    let (here, there) = (api.project("Hub").await, api.project("Core").await);
+    let theirs = api.issue(&there, json!({"title": "Over there"})).await;
+    let ours = api.issue(&here, json!({"title": "Here"})).await;
+    let waits = api.issue(&here, json!({"title": "Waits", "depends_on": [theirs, ours]})).await;
+    let reply = api.get(&format!("/api/projects/{here}/issues/{waits}")).send().await;
+    assert_eq!(reply.body["depends_on"], json!([format!("{there}/{theirs}"), ours]), "{}", reply.body);
+    let gone = api.patch(&format!("/api/projects/{here}/issues/{waits}"), json!({"depends_on": ["ZZZ-9"]})).send().await;
+    assert_eq!(gone.status, 404, "{}", gone.body);
+}

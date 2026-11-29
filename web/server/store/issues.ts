@@ -312,6 +312,14 @@ export abstract class IssueStore extends ClaimStore {
         return kept.filter(issue => !seen.has(issue.toLowerCase()) && !!seen.add(issue.toLowerCase()))
     }
 
+    /** The project of the workspace whose key a bare `KEY-n` has (ORR-1446), as keys are a workspace's alone (ORR-1423):
+     * `COR-53` from hub is core-api's. Undefined when it's this project's own, an id or alias it has, or no project's key. */
+    protected async keyedProject(project: string, id: string): Promise<string | undefined> {
+        const key = id.split('-')[0] ?? ''
+        if (!id.includes('-') || await this.get('SELECT 1 FROM issues WHERE project = ? AND id = ? UNION SELECT 1 FROM issue_aliases WHERE project = ? AND alias = ?', project, id, project, id)) return undefined
+        return (await this.get<{id: string}>('SELECT o.id FROM projects p JOIN projects o ON o.workspace = p.workspace AND o.id <> p.id WHERE p.id = ? AND upper(p.key) <> upper(?) AND upper(o.key) = upper(?)', project, key, key))?.id
+    }
+
     /** The issues `depends_on` names, checked (ORR-601): each there (an id it had before finds it), in this project or
      * another, not the issue itself and not one that already depends on it, however far down, which would make a
      * loop nothing could start. `id` is null for an issue not made yet. Undefined when the write leaves them be. */
@@ -320,6 +328,7 @@ export abstract class IssueStore extends ClaimStore {
         const links: {project: string, id: string}[] = []
         for (const ref of (refs ?? []) as string[]) {
             const named = parseLinkRef(project, ref)
+            if (!ref.includes('/')) named.project = await this.keyedProject(project, named.id) ?? project
             if (!named.project || !named.id) throw badRequest(`"${ref}" in "depends_on" isn't an issue: use its id, or project/ID for another project's`)
             const on = {project: named.project, id: await this.issueId(named.project, named.id)}
             await this.issueRow(on.project, on.id)
