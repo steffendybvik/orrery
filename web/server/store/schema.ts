@@ -250,7 +250,7 @@ export const ISSUE_FIELDS: Record<string, Field> = {
     /** The GitHub issues it came from (ORR-635): numbers on the project's repo, `owner/name#523`, or their links. */
     github_issues: {type: 'json', nullable: true, parse: parseGithubIssues},
     notes: {type: 'string', nullable: true},
-    /** `pending` makes it a proposal (or puts one up again); `null` commits it, the owner's to do. The owner
+    /** `pending` (or `true`) makes it a proposal (or puts one up again); `null` (or `false`) commits it, the owner's to do. The owner
      * decides on it with `decide`, and approving commits it. */
     proposal: {type: 'string', values: ['pending'], nullable: true},
     /** A proposal's choices for the owner: `[{key, question, pick: one|any, options: [{key, title, body?}], recommended?, from?}]`. */

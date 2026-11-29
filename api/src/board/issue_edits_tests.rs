@@ -14,6 +14,8 @@ fn checks_words_as_check_input_does() {
     assert_eq!(check_words(&json!({"proposal": null})).unwrap().proposal, Some(None));
     assert_eq!(check_words(&json!({"proposal": "pending"})).unwrap().proposal, Some(Some("pending".to_string())));
     assert!(check_words(&json!({"proposal": "changes"})).is_err());
+    assert_eq!(check_words(&json!({"proposal": true})).unwrap().proposal, Some(Some("pending".to_string())));
+    assert_eq!(check_words(&json!({"proposal": false})).unwrap().proposal, Some(None));
     assert!(check_words(&json!({"github_issues": [0]})).is_err() && check_words(&json!({"labels": ["", "a"]})).is_err());
     assert!(check_words(&json!([])).is_err());
     assert_eq!(check_words(&json!({"epic": 3})).unwrap().epic, Some(Some("3".to_string())));

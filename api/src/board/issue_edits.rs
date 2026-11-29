@@ -245,6 +245,8 @@ fn check_body(body: &Value, new: bool) -> Result<Words> {
                 })
             }
             "notes" => words.notes = text(key, value, &mut problems, |_| None),
+            // `true` and `false` as the MCP tool takes them (ORR-1447): pending, or none.
+            "proposal" if value.is_boolean() => words.proposal = Some(value.as_bool().filter(|on| *on).map(|_| "pending".to_string())),
             "proposal" => {
                 words.proposal =
                     text(key, value, &mut problems, |sent| (sent != "pending").then(|| format!("\"proposal\" is \"{sent}\", not one of pending (or null)")))

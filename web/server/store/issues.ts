@@ -11,6 +11,11 @@ import {refusedFor} from '../utils/permission'
 
 /** How many issues one can depend on, at most (ORR-601): keeps the loop check and what a session hears small. */
 const MAX_DEPENDS = 50
+/** `proposal: true` (`false`) as the MCP tool takes it (ORR-1447): `pending` (`null`). */
+const proposalText = (body: unknown): unknown =>
+    body && typeof body === 'object' && typeof (body as {proposal?: unknown}).proposal === 'boolean'
+        ? {...body, proposal: (body as {proposal: boolean}).proposal ? 'pending' : null}
+        : body
 
 export abstract class IssueStore extends ClaimStore {
     // Further down the chain: a focus is a signal, and moving an issue takes its sub-issues along.
@@ -80,7 +85,7 @@ export abstract class IssueStore extends ClaimStore {
     /** `urgent: false` leaves a P0 issue's push to the caller, which asks the sessions itself. */
     async createIssue(project: string, body: unknown, actor = AGENT, {urgent = true} = {}): Promise<IssueDetail> {
         await this.projectRow(project)
-        const input = checkInput(body, ISSUE_FIELDS)
+        const input = checkInput(proposalText(body), ISSUE_FIELDS)
         if (input.project !== undefined && input.project !== project) throw badRequest(`Create the issue in its project: POST /api/projects/${input.project}/issues`)
         const parent = input.parent ? await this.issueId(project, String(input.parent)) : null
         const milestone = input.milestone ? await this.milestoneId(project, String(input.milestone)) : null
@@ -149,7 +154,7 @@ export abstract class IssueStore extends ClaimStore {
     async updateIssue(project: string, id: string, body: unknown, actor = AGENT): Promise<IssueDetail> {
         id = await this.issueId(project, id)
         await this.issueRow(project, id)
-        const input = checkInput(body, ISSUE_FIELDS, true)
+        const input = checkInput(proposalText(body), ISSUE_FIELDS, true)
         if (input.project !== undefined && input.project !== project) {
             const {project: to, parent, milestone, ...rest} = input
             // Held before it moves (and in moveIssue), as the write after this is too late to refuse: it has already gone.
