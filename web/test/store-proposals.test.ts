@@ -26,6 +26,12 @@ describe('proposals', () => {
         expect((await store.listIssues('greenhouse', {proposal: 'none'})).map(i => i.title)).toEqual(['Work'])
     })
 
+    it('take true and false as the MCP tool sends them (ORR-1447)', async () => {
+        const made = await store.createIssue('greenhouse', {title: 'Maybe', proposal: true})
+        expect(made.proposal).toBe('pending')
+        expect((await store.updateIssue('greenhouse', made.id, {proposal: false}, owner)).proposal).toBeFalsy()
+    })
+
     it("are decided by the owner, who's heard by the session on them", async () => {
         const {id} = await store.createIssue('greenhouse', {title: 'Button', proposal: 'pending'}, claude)
         expect((await failure(() => store.decide('greenhouse', id, {decision: 'approved'}, claude))).status).toBe(403)
