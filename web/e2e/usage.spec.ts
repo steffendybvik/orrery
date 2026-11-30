@@ -16,9 +16,11 @@ test('counts nothing until turned on, then lists what was used, coldest first', 
 
     await toggle.check()
     await expect(section.getByRole('table', {name: 'Feature use'})).toBeVisible()
+    // A use is sent without waiting on it, so the next page load could cancel it: the test waits for each to land.
+    const opened = page.waitForResponse(r => r.url().endsWith('/api/usage') && r.request().method() === 'POST' && r.request().postDataJSON()?.feature === 'page:sessions')
     await page.goto('/sessions')
     await expect(page.getByRole('heading', {level: 1}).first()).toBeVisible()
-    // A use is sent without waiting on it, so the next page load could cancel it: the test waits for it to land.
+    await opened
     const counted = page.waitForResponse(r => r.url().endsWith('/api/usage') && r.request().method() === 'POST' && r.request().postDataJSON()?.feature === 'command-palette')
     const dialog = page.waitForResponse(r => r.url().endsWith('/api/usage') && r.request().method() === 'POST' && r.request().postDataJSON()?.feature === 'dialog:commands')
     await page.keyboard.press('ControlOrMeta+k')
