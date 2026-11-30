@@ -19,7 +19,7 @@ import {fileURLToPath} from 'node:url'
 import {Server} from '@modelcontextprotocol/sdk/server/index.js'
 import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js'
 import {CallToolRequestSchema, ListToolsRequestSchema} from '@modelcontextprotocol/sdk/types.js'
-import {authHeaders} from './credentials.mjs'
+import {authHeaders, workspaceOf} from './credentials.mjs'
 import {pickedUpMessage, pickUpRepo} from './pick-up.mjs'
 import {narrowed} from './repo-channels.mjs'
 import {addToList, projectAt, readConfig} from './launcher-service.mjs'
@@ -72,6 +72,12 @@ let refused = ''
 
 /** Whether the orrery serves `/mcp` as this session starts (ORR-1072): the board's tools are there, never here, so a
  * session without it is told so plainly rather than finding them missing. */
+// A session opened by hand isn't told its workspace, as one orrery starts is (ORR-1444): it takes its first project's,
+// so its calls and `/mcp` (whose headers it writes below) act there, not in `default`.
+if (!process.env.ORRERY_WORKSPACE?.trim() && projects[0]) {
+    const workspace = await workspaceOf(base, projects[0], {headers: authHeaders(base)})
+    if (workspace) process.env.ORRERY_WORKSPACE = workspace
+}
 const mcp = await servesMcp(base, {headers: authHeaders(base)})
 if (!mcp) log(NO_MCP(base))
 const serves = every ? 'every project on it' : projects.length === 1 ? `project "${projects[0]}"` : `projects ${projects.map(p => `"${p}"`).join(', ')}`
@@ -86,12 +92,13 @@ const server = new Server({name: 'orrery', version: VERSION}, {
  * it holds across an orrery restart and a `/clear`. */
 const person = process.env.ORRERY_PERSON?.trim() || undefined
 // With auth on, its agent key decides who it is, and a person key here stops it starting (ORR-664).
+const workspaceHeader = process.env.ORRERY_WORKSPACE ? {'Orrery-Workspace': process.env.ORRERY_WORKSPACE.trim()} : {}
 const personHeaders = {...person ? {'Orrery-Person': person} : {}, ...authHeaders(base)}
 // Who this session is, for the install line's `/mcp` entry (ORR-1102), whose helper can't tell: written for its
 // `claude` (session-file.mjs), as this channel says it on its own calls, and taken away as it exits.
 if (window.id && window.pid) {
     try {
-        process.on('exit', writeSessionFile(window.pid, sessionHeaders({session: window.id, person, chat, untrusted})))
+        process.on('exit', writeSessionFile(window.pid, {...sessionHeaders({session: window.id, person, chat, untrusted}), ...workspaceHeader}))
     } catch (error) {
         log(`couldn't write which session this is for /mcp: ${error.message}`)
     }
