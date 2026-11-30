@@ -74,6 +74,13 @@ describe('depends_on', () => {
         expect((await read(c)).blocked_by).toBeUndefined()
     })
 
+    it("takes another project's issue by its key alone (ORR-1446)", async () => {
+        await store.createProject({name: 'pantry', key: 'PAN'})
+        const shelf = (await store.createIssue('pantry', {title: 'Shelf', status: 'todo'})).id
+        const c = await add({depends_on: [shelf]})
+        expect((await read(c)).depends_on).toEqual([`pantry/${shelf}`])
+    })
+
     it('goes with a deleted blocker, as a change on what depended on it', async () => {
         const a = await add()
         const b = await add()

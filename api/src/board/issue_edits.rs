@@ -1180,6 +1180,31 @@ impl IssueWrites<'_> {
         Ok(kept)
     }
 
+    /// The project of the workspace whose key a bare `KEY-n` has (ORR-1446), as keys are a workspace's alone (ORR-1423):
+    /// `COR-53` from hub is core-api's. None when it's this project's own, an id or alias it has, or no project's key.
+    async fn keyed_project(&mut self, project: &str, id: &str) -> Result<Option<String>> {
+        let Some((key, _)) = id.split_once('-') else { return Ok(None) };
+        let here = sqlx::query(sql("SELECT 1 FROM issues WHERE project = ? AND id = ? UNION SELECT 1 FROM issue_aliases WHERE project = ? AND alias = ?"))
+            .bind(project)
+            .bind(id)
+            .bind(project)
+            .bind(id)
+            .fetch_optional(&mut *self.conn)
+            .await?;
+        if here.is_some() {
+            return Ok(None);
+        }
+        let row = sqlx::query(sql(
+            "SELECT o.id FROM projects p JOIN projects o ON o.workspace = p.workspace AND o.id <> p.id WHERE p.id = ? AND upper(p.key) <> upper(?) AND upper(o.key) = upper(?)",
+        ))
+        .bind(project)
+        .bind(key)
+        .bind(key)
+        .fetch_optional(&mut *self.conn)
+        .await?;
+        Ok(row.map(|r| r.get("id")))
+    }
+
     /// The issues `depends_on` names, checked (`linksFrom`, ORR-601): each there (an id it had before finds it), in this
     /// project or another, not the issue itself, not its parent or a sub-issue, and not one that already depends on it,
     /// however far down, which would make a loop nothing could start.
@@ -1189,7 +1214,10 @@ impl IssueWrites<'_> {
         for sent in refs {
             let (on_project, on_id) = match sent.split_once('/') {
                 Some((p, i)) => (p.trim().to_string(), i.trim().to_string()),
-                None => (project.to_string(), sent.trim().to_string()),
+                None => {
+                    let id = sent.trim().to_string();
+                    (self.keyed_project(project, &id).await?.unwrap_or_else(|| project.to_string()), id)
+                }
             };
             if on_project.is_empty() || on_id.is_empty() {
                 return Err(ApiError::bad_request(format!("\"{sent}\" in \"depends_on\" isn't an issue: use its id, or project/ID for another project's")));
